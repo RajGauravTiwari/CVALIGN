@@ -36,13 +36,13 @@ export default function PdfViewer({ fileUrl, onClose }) {
           <p className="text-center text-red-600 font-semibold">{error}</p>
         )}
 
-        {!loading && !error && (
+        {!error && (
           <Document
             file={fileUrl}
             onLoadSuccess={onDocumentLoadSuccess}
             onLoadError={onDocumentLoadError}
           >
-            {[...Array(numPages)].map((_, i) => (
+            {numPages && [...Array(numPages)].map((_, i) => (
               <Page
                 key={`page_${i + 1}`}
                 pageNumber={i + 1}

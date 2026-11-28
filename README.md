@@ -1,38 +1,40 @@
-# CVAlign: CV-to-job matching platform
+# CVAlign
 
-CVAlign is a React and FastAPI application for uploading a resume with a job description, storing the submission, and showing a match score with evidence-based feedback. MongoDB stores submission metadata and Cloudinary stores the uploaded document.
+CVAlign is a React/Tailwind and FastAPI resume screening prototype. Recruiters publish job descriptions, hiring managers submit resumes against those jobs, and authorized reviewers see the resulting match score and feedback.
+
+## Role workflow
+
+- **Admin:** The first admin account is seeded from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Admins can create accounts for any role and see every job and application.
+- **Recruiter:** Posts a job title and description. Recruiters can see their own jobs and the applications submitted to those jobs.
+- **Hiring manager:** Selects an available job and uploads a PDF or DOCX resume. Hiring managers can see their own submissions and evaluation results.
+
+There is no public signup or role picker. Passwords are stored as bcrypt hashes. Login returns an expiring JWT, and protected API routes verify the token and role. The frontend also guards dashboard routes, while authorization is enforced by the backend. Resume files are uploaded as private Cloudinary assets; authorized API responses include a signed URL that expires after 15 minutes.
 
 ## Evaluation pipeline
 
-1. FastAPI extracts text from the uploaded PDF or DOCX.
-2. The evaluator splits the resume into overlapping chunks and retrieves chunks related to the job description. It uses the local `all-MiniLM-L6-v2` sentence-transformer when available, with lexical retrieval as a fallback.
-3. The score is computed in Python: 70% recognized required-skill coverage and 30% semantic fit. When the description has no recognized skills, semantic fit supplies the full score.
-4. If `LLAMA_MODEL_PATH` points to a local GGUF model, LLaMA writes feedback using the retrieved resume evidence. Without the model, the API returns deterministic feedback from the same match results.
-5. The score and feedback are stored with the application and displayed in the recruiter dashboard.
+1. FastAPI extracts resume text from the uploaded PDF or DOCX.
+2. The evaluator splits the resume into overlapping chunks and retrieves chunks related to the job description using `all-MiniLM-L6-v2` embeddings when available, with lexical retrieval as a fallback.
+3. Python calculates a heuristic score: 70% recognized JD-skill coverage and 30% semantic fit. If the JD has no recognized skills, semantic fit supplies the full score.
+4. If `LLAMA_MODEL_PATH` points to a local GGUF model, LLaMA writes feedback using the JD and retrieved resume evidence. Without a configured model, deterministic feedback is returned.
+5. MongoDB stores users, jobs, applications, and evaluation results. Cloudinary stores resume files.
 
-The score is a screening heuristic, not a hiring decision or a validated measure of candidate quality. The skill vocabulary lives in `CVALIGN_BACKEND/app/rag_model.py` and should be expanded for the target roles. A ranking metric such as NDCG must be measured against a labeled evaluation set; this repository does not include such a dataset or reproduce an NDCG@10 result.
+The score is a screening aid, not a hiring decision or validated measure of candidate quality. The skill vocabulary lives in `CVALIGN_BACKEND/app/rag_model.py` and should be expanded for target roles. The repository does not include a labeled ranking benchmark or reproduce an NDCG@10 result.
 
 ## Run locally
 
-Install the backend dependencies from this directory:
+1. Copy `.env.example` to `.env`. Replace `JWT_SECRET_KEY` with a random secret of at least 32 characters and replace the initial admin password. Configure MongoDB and Cloudinary; Cloudinary is required for resume uploads.
+2. From `CVALIGN`, install backend dependencies with `pip install -r requirements.txt`.
+3. Start the API from `CVALIGN/CVALIGN_BACKEND`:
 
-```bash
-pip install -r requirements.txt
-```
+   ```bash
+   uvicorn app.main:app --reload
+   ```
 
-Configure the environment variables shown in `.env.example` in your shell or deployment environment. Set Cloudinary values to enable resume uploads, point `MONGO_URL` to MongoDB, and set `LLAMA_MODEL_PATH` to a local GGUF file to enable LLaMA feedback. Embeddings use `all-MiniLM-L6-v2` by default; its first use may download the model. `EMBEDDING_MODEL_NAME` can select a different sentence-transformer.
+4. Start the frontend from `CVALIGN/CVALIGN_FRONTEND`:
 
-Start the backend from `CVALIGN_BACKEND`:
+   ```bash
+   npm install
+   npm run dev
+   ```
 
-```bash
-uvicorn app.main:app --reload
-```
-
-Start the frontend from `CVALIGN_FRONTEND`:
-
-```bash
-npm install
-npm run dev
-```
-
-The current frontend role selector controls which dashboard is shown; it is not authentication or server-enforced authorization. Add real authentication and backend role checks before treating the app as a production role-based access-control system.
+Sign in with the seeded admin account. Create recruiter and hiring-manager accounts in the admin dashboard, then sign in to each role to use its workflow. The JWT is stored by the frontend for the session and expires after `JWT_EXPIRE_MINUTES`.

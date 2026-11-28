@@ -1,102 +1,69 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { API_BASE, getSession, saveSession } from "../auth";
 
-const roles = ['Admin', 'Recruiter', 'Hiring Manager'];
+const dashboardByRole = {
+  admin: "/admin-dashboard",
+  recruiter: "/recruiter-dashboard",
+  hiring_manager: "/hiring-manager-dashboard",
+};
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const session = getSession();
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!email || !role) return alert('Please enter email and select a role.');
+  if (session) return <Navigate to={dashboardByRole[session.user.role] || "/login"} replace />;
 
-    localStorage.setItem('userRole', role);
-    localStorage.setItem('userEmail', email);
-
-    switch (role) {
-      case 'Admin':
-        navigate('/admin-dashboard');
-        break;
-      case 'Recruiter':
-        navigate('/recruiter-dashboard');
-        break;
-      case 'Hiring Manager':
-        navigate('/hiring-manager-dashboard');
-        break;
-      default:
-        navigate('/login');
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const response = await fetch(`${API_BASE}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.detail || "Could not sign in.");
+      saveSession(payload);
+      const intended = location.state?.from?.pathname;
+      navigate(intended || dashboardByRole[payload.user.role] || "/", { replace: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-r from-blue-600 to-indigo-700 flex flex-col">
-      {/* Header */}
-      <header className="text-white p-8 text-center shadow-md">
-        <h1 className="text-5xl font-extrabold tracking-tight mb-2">CVAlign</h1>
-        <p className="text-lg max-w-2xl mx-auto">
-          Streamlining recruitment by intelligently evaluating CVs against job roles using
-          AI-powered insights.
-        </p>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-grow flex items-center justify-center px-4">
-        <form
-          onSubmit={handleSubmit}
-          className="bg-white rounded-xl shadow-xl p-8 max-w-md w-full space-y-6"
-        >
-          <h2 className="text-3xl font-bold text-center text-gray-800">Sign In</h2>
-
-          <div>
-            <label htmlFor="email" className="block text-gray-700 font-semibold mb-2">
-              Email Address
-            </label>
-            <input
-              id="email"
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              required
-            />
-          </div>
-
-          <div>
-            <label htmlFor="role" className="block text-gray-700 font-semibold mb-2">
-              Select Role
-            </label>
-            <select
-              id="role"
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              required
-            >
-              <option value="">Choose your role</option>
-              {roles.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <button
-            type="submit"
-            className="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold hover:bg-indigo-700 transition"
-          >
-            Login
-          </button>
-        </form>
-      </main>
-
-      {/* Footer */}
-      <footer className="text-center text-white py-4 bg-indigo-800 shadow-inner">
-        Created by Raj &nbsp; | &nbsp; © 2025 CVAlign
-      </footer>
-    </div>
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-blue-700 to-indigo-900 px-4 py-10">
+      <form onSubmit={handleSubmit} className="w-full max-w-md space-y-5 rounded-2xl bg-white p-8 text-gray-900 shadow-2xl">
+        <div className="text-center">
+          <h1 className="text-4xl font-extrabold text-indigo-700">CVAlign</h1>
+          <p className="mt-2 text-gray-600">Sign in with your assigned account.</p>
+        </div>
+        <div>
+          <label htmlFor="email" className="mb-1 block font-semibold">Email</label>
+          <input id="email" type="email" autoComplete="username" required value={email}
+            onChange={(event) => setEmail(event.target.value)} className="w-full rounded-lg border px-4 py-3" />
+        </div>
+        <div>
+          <label htmlFor="password" className="mb-1 block font-semibold">Password</label>
+          <input id="password" type="password" autoComplete="current-password" required value={password}
+            onChange={(event) => setPassword(event.target.value)} className="w-full rounded-lg border px-4 py-3" />
+        </div>
+        {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        <button disabled={busy} className="w-full rounded-lg bg-indigo-600 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+          {busy ? "Signing in…" : "Sign in"}
+        </button>
+        <p className="text-center text-xs text-gray-500">Accounts are created by an administrator.</p>
+      </form>
+    </main>
   );
 }

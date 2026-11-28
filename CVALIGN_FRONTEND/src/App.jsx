@@ -1,19 +1,27 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
-import LoginPage from './pages/LoginPage';
-import AdminDashboard from './pages/AdminDashboard';
-import RecruiterDashboard from './pages/RecruiterDashboard';
-import HiringManagerDashboard from './pages/HiringManagerDashboard';
-import Home from './pages/Home';
+import { Navigate, Route, Routes } from "react-router-dom";
+import AdminDashboard from "./pages/AdminDashboard";
+import HiringManagerDashboard from "./pages/HiringManagerDashboard";
+import LoginPage from "./pages/LoginPage";
+import RecruiterDashboard from "./pages/RecruiterDashboard";
+import { DashboardRedirect, RequireAuth, RequireRole } from "./components/AuthRoutes";
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/admin-dashboard" element={<AdminDashboard />} />
-      <Route path="/recruiter-dashboard" element={<RecruiterDashboard />} />
-      <Route path="/hiring-manager-dashboard" element={<HiringManagerDashboard />} />
-      <Route path="/" element={<Home />} />
-      <Route path="*" element={<Navigate to="/login" />} />
+      <Route element={<RequireAuth />}>
+        <Route path="/" element={<DashboardRedirect />} />
+        <Route element={<RequireRole role="admin" />}>
+          <Route path="/admin-dashboard" element={<AdminDashboard />} />
+        </Route>
+        <Route element={<RequireRole role="recruiter" />}>
+          <Route path="/recruiter-dashboard" element={<RecruiterDashboard />} />
+        </Route>
+        <Route element={<RequireRole role="hiring_manager" />}>
+          <Route path="/hiring-manager-dashboard" element={<HiringManagerDashboard />} />
+        </Route>
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

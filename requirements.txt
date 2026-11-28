@@ -7,3 +7,6 @@ docx2txt
 motor
 sentence-transformers
 llama-cpp-python
+PyJWT
+bcrypt
+python-dotenv

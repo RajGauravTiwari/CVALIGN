@@ -1,103 +1,101 @@
-import React, { useState } from "react";
+import { useEffect, useState } from "react";
+import { apiFetch, getSession } from "../auth";
+import DashboardHeader from "../components/DashboardHeader";
 
 export default function HiringManagerDashboard() {
-  const [jobRole, setJobRole] = useState("");
-  const [jobDesc, setJobDesc] = useState("");
-  const [email, setEmail] = useState("");
+  const user = getSession().user;
+  const [jobs, setJobs] = useState([]);
+  const [applications, setApplications] = useState([]);
+  const [jobId, setJobId] = useState("");
   const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const loadDashboard = async () => {
+    const [jobData, applicationData] = await Promise.all([apiFetch("/jobs"), apiFetch("/applications")]);
+    setJobs(jobData);
+    setApplications(applicationData);
+    if (!jobId && jobData.length) setJobId(jobData[0].id);
+  };
 
-    const formData = new FormData();
-    formData.append("job_role", jobRole);
-    formData.append("job_description", jobDesc);
-    formData.append("uploader_email", email);
-    formData.append("file", file);
+  useEffect(() => {
+    loadDashboard().catch((err) => setError(err.message));
+  }, []);
 
+  const submitResume = async (event) => {
+    event.preventDefault();
+    if (!jobId || !file) return;
+    setBusy(true);
+    setError("");
+    setResult(null);
     try {
-      const res = await fetch("http://localhost:8000/upload/", {
+      const formData = new FormData();
+      formData.append("file", file);
+      const response = await apiFetch(`/jobs/${encodeURIComponent(jobId)}/applications`, {
         method: "POST",
         body: formData,
       });
-
-      if (!res.ok) throw new Error("Upload failed");
-
-      alert("✅ Successfully uploaded!");
-      setJobRole("");
-      setJobDesc("");
-      setEmail("");
+      setResult(response.data);
       setFile(null);
-    } catch (error) {
-      alert("❌ Upload failed. Please try again.");
-      console.error("Upload error:", error);
+      event.target.reset();
+      await loadDashboard();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 to-gray-800 text-white p-6">
-      <div className="max-w-3xl mx-auto bg-white text-gray-900 rounded-2xl shadow-2xl p-8 mt-10">
-        <h2 className="text-3xl font-bold mb-6 text-center">Hiring Manager Dashboard</h2>
-
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div>
-            <label className="block mb-1 font-semibold">Job Role</label>
-            <input
-              type="text"
-              placeholder="e.g. Frontend Developer"
-              value={jobRole}
-              onChange={(e) => setJobRole(e.target.value)}
-              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="block mb-1 font-semibold">Job Description</label>
-            <textarea
-              placeholder="Enter the role-specific requirements and skills..."
-              value={jobDesc}
-              onChange={(e) => setJobDesc(e.target.value)}
-              rows={5}
-              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500"
-              required
-            ></textarea>
-          </div>
-
-          <div>
-            <label className="block mb-1 font-semibold">Your Email</label>
-            <input
-              type="email"
-              placeholder="hiringmanager@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="block mb-1 font-semibold">Upload Candidate CV</label>
-            <input
-              type="file"
-              accept=".pdf,.doc,.docx"
-              onChange={(e) => setFile(e.target.files[0])}
-              className="w-full px-4 py-2 rounded-lg bg-gray-100"
-              required
-            />
-            {file && (
-              <p className="text-sm text-gray-600 mt-1">Selected: {file.name}</p>
+    <main className="min-h-screen bg-gradient-to-br from-slate-900 to-gray-800 p-6 text-white">
+      <div className="mx-auto max-w-5xl">
+        <DashboardHeader title="Hiring manager dashboard" user={user} />
+        <section className="rounded-2xl bg-white p-8 text-gray-900 shadow-2xl">
+          <h2 className="mb-6 text-2xl font-bold">Submit a candidate resume</h2>
+          <form onSubmit={submitResume} className="space-y-5">
+            <label className="block font-semibold">Select a recruiter’s job description
+              <select required value={jobId} onChange={(event) => setJobId(event.target.value)} className="mt-1 w-full rounded-lg border px-4 py-3">
+                <option value="">Choose a job</option>
+                {jobs.map((job) => <option key={job.id} value={job.id}>{job.title} — {job.created_by}</option>)}
+              </select>
+            </label>
+            {jobId && jobs.find((job) => job.id === jobId) && (
+              <div className="max-h-40 overflow-y-auto rounded-lg bg-gray-50 p-4 text-sm text-gray-700">
+                {jobs.find((job) => job.id === jobId).description}
+              </div>
             )}
-          </div>
+            <label className="block font-semibold">Candidate resume (PDF or DOCX, up to 10 MB)
+              <input type="file" accept=".pdf,.docx" required onChange={(event) => setFile(event.target.files?.[0] || null)} className="mt-1 w-full rounded-lg bg-gray-100 p-3" />
+            </label>
+            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+            <button disabled={busy || !jobs.length} className="w-full rounded-lg bg-emerald-600 py-3 font-bold text-white hover:bg-emerald-700 disabled:opacity-60">
+              {busy ? "Uploading and evaluating…" : "Upload resume"}
+            </button>
+            {!jobs.length && <p className="text-sm text-amber-700">No jobs are available yet. Ask a recruiter to post a job description.</p>}
+          </form>
+        </section>
 
-          <button
-            type="submit"
-            className="w-full bg-emerald-600 text-black text-xl font-bold py-3 rounded-lg border border-black shadow-md"
-          >
-            Upload CV
-          </button>
-        </form>
+        {result && (
+          <section className="mt-6 rounded-xl bg-white p-6 text-gray-900 shadow-lg">
+            <h2 className="text-xl font-bold">Evaluation complete: {result.job_title}</h2>
+            <p className="mt-2 text-3xl font-extrabold text-indigo-700">{result.score}/100</p>
+            <p className="mt-3">{result.feedback}</p>
+          </section>
+        )}
+
+        <section className="mt-8 rounded-xl bg-white p-6 text-gray-900 shadow-lg">
+          <h2 className="mb-4 text-xl font-bold">Your submitted resumes</h2>
+          {applications.length === 0 ? <p>You have not submitted any resumes yet.</p> : (
+            <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+              <thead className="bg-indigo-700 text-white"><tr><th className="p-3">Job</th><th className="p-3">Score</th><th className="p-3">Feedback</th><th className="p-3">Resume</th></tr></thead>
+              <tbody>{applications.map((application) => (
+                <tr key={application.id} className="border-b align-top"><td className="p-3">{application.job_title}</td><td className="p-3">{application.score}</td><td className="p-3">{application.feedback}</td><td className="p-3"><a href={application.file_url} target="_blank" rel="noreferrer" className="text-indigo-700 underline">View</a></td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
