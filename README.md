@@ -1,109 +1,38 @@
+# CVAlign: CV-to-job matching platform
 
-# CVAlign: AI-Powered CV Evaluator
+CVAlign is a React and FastAPI application for uploading a resume with a job description, storing the submission, and showing a match score with evidence-based feedback. MongoDB stores submission metadata and Cloudinary stores the uploaded document.
 
-CVAlign is a web platform that evaluates CVs using a RAG (Retrieval-Augmented Generation) pipeline with a local LLaMA-based LLM. It scores CVs based on branch priority, CPI, technical skills, positions of responsibility, and achievements—giving both a score and detailed feedback on candidate suitability.
+## Evaluation pipeline
 
-## 🚀 Features
+1. FastAPI extracts text from the uploaded PDF or DOCX.
+2. The evaluator splits the resume into overlapping chunks and retrieves chunks related to the job description. It uses the local `all-MiniLM-L6-v2` sentence-transformer when available, with lexical retrieval as a fallback.
+3. The score is computed in Python: 70% recognized required-skill coverage and 30% semantic fit. When the description has no recognized skills, semantic fit supplies the full score.
+4. If `LLAMA_MODEL_PATH` points to a local GGUF model, LLaMA writes feedback using the retrieved resume evidence. Without the model, the API returns deterministic feedback from the same match results.
+5. The score and feedback are stored with the application and displayed in the recruiter dashboard.
 
-- Upload job role descriptions and CVs (PDF format)
-- Evaluate CVs using RAG + LLaMA model
-- Score and provide feedback on candidates automatically
-- Role-based dashboards (Admin, Recruiter)
-- Persistent storage of CVs
-- Frontend built in React + TailwindCSS
-- Backend powered by FastAPI
+The score is a screening heuristic, not a hiring decision or a validated measure of candidate quality. The skill vocabulary lives in `CVALIGN_BACKEND/app/rag_model.py` and should be expanded for the target roles. A ranking metric such as NDCG must be measured against a labeled evaluation set; this repository does not include such a dataset or reproduce an NDCG@10 result.
 
-## 📁 Project Structure
+## Run locally
 
-```
-CVAlign/
-├── CVALIGN_BACKEND/        # FastAPI backend
-│   ├── main.py             # Main API entry point
-│   ├── rag_model.py        # RAG + LLaMA pipeline logic
-│   └── utils.py            # CV parsing utilities
-├── CVALIGN_FRONTEND/       # React frontend
-│   └── ...                 # Admin/Recruiter dashboards
-├── storage/                # Uploaded CVs
-├── README.md
-└── requirements.txt
-```
-
-## 🧠 Scoring Logic
-
-The LLaMA-based RAG model evaluates each CV based on:
-1. **Branch** (using a priority list)
-2. **CPI / CGPA**
-3. **Number of technical skills**
-4. **Positions of responsibility**
-5. **Achievements**
-
-The model returns a final score (max 100) and feedback.
-
-## 🖥️ Setup Instructions
-
-### 🔧 Backend
-
-1. **Install Python dependencies**
+Install the backend dependencies from this directory:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-2. **Download a GGUF LLaMA model**
+Configure the environment variables shown in `.env.example` in your shell or deployment environment. Set Cloudinary values to enable resume uploads, point `MONGO_URL` to MongoDB, and set `LLAMA_MODEL_PATH` to a local GGUF file to enable LLaMA feedback. Embeddings use `all-MiniLM-L6-v2` by default; its first use may download the model. `EMBEDDING_MODEL_NAME` can select a different sentence-transformer.
 
-You can use a model like `CapybaraHermes-2.5-Mistral-7B-GGUF` from HuggingFace:
-
-```bash
-git lfs install
-git clone https://huggingface.co/TheBloke/CapybaraHermes-2.5-Mistral-7B-GGUF
-```
-
-Place the `.gguf` file inside a folder and configure `rag_model.py` to use the correct path.
-
-3. **Start the backend server**
+Start the backend from `CVALIGN_BACKEND`:
 
 ```bash
-cd app
-uvicorn main:app --reload
+uvicorn app.main:app --reload
 ```
 
-Server will run on: `http://localhost:8000`
-
-### 🌐 Frontend
-
-1. **Navigate to frontend**
-
-```bash
-cd frontend
-```
-
-2. **Install packages and start dev server**
+Start the frontend from `CVALIGN_FRONTEND`:
 
 ```bash
 npm install
 npm run dev
 ```
 
-App runs on: `http://localhost:5173`
-
-## 📊 Example Evaluation Flow
-
-1. Admin adds a job role.
-2. Recruiter posts a job description.
-3. Candidate uploads a CV.
-4. Backend parses, indexes, and evaluates CV using LLaMA.
-5. Scores + feedback displayed on dashboard.
-
-## ⚠️ Troubleshooting
-
-- **Model loading error**: Ensure path to `.gguf` is correct and system is 64-bit with AVX2 support.
-- **PDF not parsing**: Ensure valid PDF format and PyMuPDF is installed.
-- **`llama.dll` error**: Only 64-bit Python is supported.
-
-
----
-
-For questions or collaboration, contact:
-
-- Name: Raj gaurav Tiwari
-- Email: raj.tiwari@iitg.ac.in
+The current frontend role selector controls which dashboard is shown; it is not authentication or server-enforced authorization. Add real authentication and backend role checks before treating the app as a production role-based access-control system.

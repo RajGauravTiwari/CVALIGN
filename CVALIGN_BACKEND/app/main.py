@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, Form
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from io import BytesIO
 import cloudinary.uploader
@@ -10,11 +10,11 @@ from app.mongodb import collection
 
 import cloudinary
 
-# Configure Cloudinary
+# Configure Cloudinary from environment variables; no credentials belong in source.
 cloudinary.config(
-    cloud_name="dyicnb8vr",
-    api_key="419838291771888",
-    api_secret="IkRx_Ak939_AkhdFBuSSbh72rfE"
+    cloud_name=config.CLOUDINARY_CLOUD_NAME,
+    api_key=config.CLOUDINARY_API_KEY,
+    api_secret=config.CLOUDINARY_API_SECRET,
 )
 
 # Initialize FastAPI app
@@ -23,7 +23,7 @@ app = FastAPI()
 # Enable CORS for frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=config.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -45,6 +45,11 @@ async def upload_cv(
     uploader_email: str = Form(...),
     file: UploadFile = File(...)
 ):
+    if not all((config.CLOUDINARY_CLOUD_NAME, config.CLOUDINARY_API_KEY, config.CLOUDINARY_API_SECRET)):
+        raise HTTPException(status_code=503, detail="Cloudinary is not configured on the server.")
+    if not file.filename or not file.filename.lower().endswith((".pdf", ".docx")):
+        raise HTTPException(status_code=400, detail="Upload a PDF or DOCX resume.")
+
     # Read file content into memory
     contents = await file.read()
 
@@ -58,7 +63,7 @@ async def upload_cv(
     # Extract CV text
     cv_text = await utils.extract_text_from_bytes(file_stream, file.filename)
 
-    # Get dummy score and feedback (use RAG later)
+    # Score the resume against this job description.
     score, feedback = rag_model.evaluate_cv(cv_text, job_description)
 
     # Create record
