@@ -17,11 +17,11 @@ CVAlign is a web platform that evaluates CVs using a RAG (Retrieval-Augmented Ge
 
 ```
 CVAlign/
-├── app/                    # FastAPI backend
+├── CVALIGN_BACKEND/        # FastAPI backend
 │   ├── main.py             # Main API entry point
 │   ├── rag_model.py        # RAG + LLaMA pipeline logic
 │   └── utils.py            # CV parsing utilities
-├── frontend/               # React frontend
+├── CVALIGN_FRONTEND/       # React frontend
 │   └── ...                 # Admin/Recruiter dashboards
 ├── storage/                # Uploaded CVs
 ├── README.md
